@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pad Trainer</title>
+<style>
+:root{
+  --bg:#14161a; --panel:#1d2026; --line:#2c313a; --text:#e8eaed; --muted:#8b93a1;
+  --ok:#3ecf8e; --good:#8fd9a8; --warn:#f0b429; --bad:#ef5350; --acc:#6ea8fe;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.6rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 12px;font-weight:600}
+button,select{font:inherit;color:var(--text);background:#272c35;border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:#47505f}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--acc);color:#0b1220;border-color:var(--acc);font-weight:600}
+button.primary:hover:not(:disabled){filter:brightness(1.08)}
+button.listening{border-color:var(--warn);color:var(--warn)}
+button.flash{background:#3a4352}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bad);margin-right:8px}
+.dot.on{background:var(--ok)}
+.muted{color:var(--muted)}
+.small{font-size:.875rem}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 20px;margin-bottom:14px}
+.controls label{display:block;font-size:.875rem;color:var(--muted);margin-bottom:4px}
+.controls input[type=range]{width:100%}
+.controls .val{color:var(--text);font-weight:600}
+.checks{display:flex;flex-wrap:wrap;gap:6px 20px;margin-bottom:14px;font-size:.9rem}
+.checks label{display:flex;gap:6px;align-items:center;cursor:pointer}
+
+/* carril */
+.stage{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:10px 0}
+#lane{display:block;width:100%;height:192px}
+.statusline{min-height:1.6em;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.8rem;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+
+/* editor de patrones */
+input[type=text]{font:inherit;color:var(--text);background:#272c35;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:200px;flex:1}
+input[type=text]:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.edgrid{display:flex;flex-direction:column;gap:6px;touch-action:none;user-select:none;-webkit-user-select:none}
+.edrow{display:grid;grid-template-columns:64px repeat(16,1fr);gap:4px;align-items:center}
+.edrow .name{font-size:.8rem;color:var(--muted)}
+.edhead span{font-size:.72rem;color:var(--muted);text-align:center}
+.edhead span.beat,.edcell.beat{margin-left:6px}
+.edcell{aspect-ratio:1;min-width:0;padding:0;border-radius:6px;background:#23272f;border:1px solid #2f3540}
+.edcell:hover:not(:disabled){border-color:var(--c)}
+.edcell.on{background:var(--c);border-color:var(--c)}
+.edcell.now{outline:2px solid var(--acc);outline-offset:1px}
+.tab{padding:6px 12px}
+.tab.active{background:var(--acc);color:#0b1220;border-color:var(--acc);font-weight:600}
+.tab.has::after{content:" •";opacity:.7}
+.tab.now{outline:2px solid var(--acc);outline-offset:2px}
+@media (max-width:560px){
+  .edrow{grid-template-columns:44px repeat(16,1fr);gap:2px}
+  .edhead span.beat,.edcell.beat{margin-left:3px}
+}
+
+/* resultados */
+.big{font-size:2.4rem;font-weight:700;line-height:1}
+table{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:12px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:.8rem}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pad Trainer</h1>
+  <p class="sub">Practica patrones de finger drumming con tus pads y mira cuánto te desvías del tempo.</p>
+
+  <section class="card" aria-labelledby="h-conn">
+    <h2 id="h-conn">1 · Conexión</h2>
+    <div class="row">
+      <button id="btnMidi" class="primary">Conectar pads (MIDI)</button>
+      <span id="midiStatus" class="small"><span class="dot"></span><span id="midiText">Sin conectar</span></span>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">
+      Funciona en Chrome, Edge y Firefox de escritorio. Sin pads también puedes probar con el teclado:
+      <b>Z</b> = kick, <b>X</b> = snare, <b>C</b> = hi-hat.
+    </p>
+  </section>
+
+  <section class="card" aria-labelledby="h-map">
+    <h2 id="h-map">2 · Asignar pads</h2>
+    <div class="row" id="mapButtons"></div>
+    <p class="small muted" style="margin:10px 0 0">Pulsa un botón y luego golpea el pad que quieras usar para ese sonido. Se guarda en este navegador.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-ex">
+    <h2 id="h-ex">3 · Ejercicio</h2>
+    <div class="controls">
+      <div>
+        <label for="selPattern">Patrón</label>
+        <select id="selPattern" style="width:100%"></select>
+      </div>
+      <div>
+        <label for="rngTempo">Tempo: <span class="val" id="valTempo">70</span> BPM</label>
+        <input id="rngTempo" type="range" min="40" max="140" step="1" value="70">
+      </div>
+      <div>
+        <label for="selBars">Compases</label>
+        <select id="selBars" style="width:100%">
+          <option value="2">2</option><option value="4" selected>4</option><option value="8">8</option><option value="16">16</option>
+        </select>
+      </div>
+      <div>
+        <label for="rngLat">Compensación de latencia: <span class="val" id="valLat">0</span> ms</label>
+        <input id="rngLat" type="range" min="-60" max="120" step="1" value="0">
+      </div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="chkMetro" checked> Metrónomo</label>
+      <label><input type="checkbox" id="chkLoop"> Bucle (repetir hasta que pares)</label>
+      <label><input type="checkbox" id="chkSound"> Sonido de la web al tocar los pads</label>
+    </div>
+    <p id="patDesc" class="small muted" style="margin:0 0 10px"></p>
+
+    <div class="row">
+      <button id="btnListen">▶ Escuchar</button>
+      <button id="btnStart" class="primary">Practicar</button>
+      <span id="status" class="statusline" aria-live="polite"></span>
+    </div>
+
+    <div class="stage"><canvas id="lane" role="img" aria-label="Carril de notas: las notas se desplazan hacia la izquierda y hay que tocarlas al pasar por el marcador"></canvas></div>
+    <div class="legend">
+      <span><i style="background:#3ecf8e"></i>clavado (±25 ms)</span>
+      <span><i style="background:#8fd9a8"></i>bien (±60 ms)</span>
+      <span><i style="background:#f0b429"></i>pronto ← / tarde →</span>
+      <span><i style="background:#ef5350"></i>fallado</span>
+    </div>
+  </section>
+
+  <section id="results" class="card hidden" aria-labelledby="h-res">
+    <h2 id="h-res">Resultado</h2>
+    <div class="row" style="gap:24px;align-items:flex-end">
+      <div><div class="big" id="resAcc">0%</div><div class="small muted">notas dentro de ±60 ms</div></div>
+      <div><div class="big" id="resDev" style="font-size:1.6rem">0 ms</div><div class="small muted">desviación media</div></div>
+      <div><div class="big" id="resExtra" style="font-size:1.6rem">0</div><div class="small muted">golpes de más</div></div>
+    </div>
+    <p id="resText" style="margin:14px 0 0"></p>
+    <p id="resBest" class="small muted" style="margin:4px 0 0"></p>
+    <p id="resLaps" class="small muted" style="margin:4px 0 0"></p>
+    <table>
+      <thead><tr><th>Pad</th><th>Aciertos</th><th>Desv. media</th><th>Velocity media</th></tr></thead>
+      <tbody id="resTable"></tbody>
+    </table>
+  </section>
+
+  <section class="card" aria-labelledby="h-ed">
+    <h2 id="h-ed">4 · Editor de patrones</h2>
+    <p class="small muted" style="margin:0 0 12px">
+      Crea patrones de 1 a 8 compases (16 pasos por compás). Pulsa o arrastra sobre las casillas para poner o quitar notas.
+      Con «Escuchar» suena en bucle y puedes seguir cambiándolo mientras suena. Se guardan en este navegador.
+    </p>
+    <div class="row" style="margin-bottom:12px">
+      <input id="edName" type="text" maxlength="60" placeholder="Nombre del patrón" aria-label="Nombre del patrón">
+      <button id="edLoad">Partir del patrón elegido</button>
+      <button id="edNew">En blanco</button>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <label class="small muted" for="edLen">Duración</label>
+      <select id="edLen">
+        <option value="1">1 compás</option><option value="2">2 compases</option><option value="3">3 compases</option>
+        <option value="4">4 compases</option><option value="5">5 compases</option><option value="6">6 compases</option>
+        <option value="7">7 compases</option><option value="8">8 compases</option>
+      </select>
+      <div id="edTabs" class="row" style="gap:6px" role="tablist" aria-label="Compases del patrón"></div>
+      <button id="edCopy" class="hidden">Copiar al siguiente</button>
+      <button id="edClearBar">Vaciar compás</button>
+      <label class="small muted" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="edFollow"> Seguir el cursor</label>
+    </div>
+    <div id="edGrid" class="edgrid" aria-label="Rejilla del compás, 16 pasos"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="edPlay">▶ Escuchar (bucle)</button>
+      <button id="edSave" class="primary">Guardar</button>
+      <button id="edSavePlay">Guardar y practicar</button>
+      <button id="edDelete" class="hidden">Eliminar</button>
+    </div>
+    <p id="edMsg" class="small muted" style="margin:10px 0 0;min-height:1.4em" aria-live="polite"></p>
+    <div class="row" style="margin-top:6px">
+      <button id="edExport">Exportar mis patrones</button>
+      <button id="edImport">Importar…</button>
+      <input id="edFile" type="file" accept=".json,application/json" class="hidden">
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+/* ---------- utilidades ---------- */
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem("padtrainer." + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v){ try { localStorage.setItem("padtrainer." + k, JSON.stringify(v)); } catch {} }
+};
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+
+/* ---------- datos ---------- */
+// Orden de arriba a abajo en el carril
+const LANES = [
+  { id: "hat",   name: "Hi-hat", key: "c", color: "#c4b5fd", vel: 80 },
+  { id: "snare", name: "Snare",  key: "x", color: "#67e8f9", vel: 100 },
+  { id: "kick",  name: "Kick",   key: "z", color: "#f9a8d4", vel: 115 }
+];
+const LANE_IDX = Object.fromEntries(LANES.map((l, i) => [l.id, i]));
+const STEPS = 16; // semicorcheas por compás (4/4)
+const MAX_BARS = 8; // compases máximos de un patrón
+
+// Cada patrón es un compás de 16 pasos (0–15). Se repite durante todo el ejercicio.
+const PATTERNS = [
+  { id: "basico",   name: "1. Kick y snare básico",
+    desc: "Kick en los tiempos 1 y 3, snare en el 2 y el 4. Para fijar el pulso.",
+    steps: { kick: [0, 8], snare: [4, 12] } },
+  { id: "rock",     name: "2. Rock con hi-hat en corcheas",
+    desc: "El básico más hi-hat en cada corchea.",
+    steps: { hat: [0,2,4,6,8,10,12,14], kick: [0, 8], snare: [4, 12] } },
+  { id: "four",     name: "3. Four on the floor",
+    desc: "Kick en todas las negras y hi-hat a contratiempo, estilo house.",
+    steps: { hat: [2,6,10,14], kick: [0,4,8,12], snare: [4, 12] } },
+  { id: "hiphop",   name: "4. Boom bap sencillo",
+    desc: "Kick con un golpe sincopado antes del tiempo 3.",
+    steps: { hat: [0,2,4,6,8,10,12,14], kick: [0, 10], snare: [4, 12] } },
+  { id: "sincopa",  name: "5. Kick sincopado",
+    desc: "El kick cae entre tiempos; la snare sigue marcando el 2 y el 4.",
+    steps: { hat: [0,2,4,6,8,10,12,14], kick: [0, 6, 8, 11], snare: [4, 12] } },
+  { id: "semis",    name: "6. Hi-hat en semicorcheas",
+    desc: "Más velocidad en la mano del hi-hat, con kick y snare por debajo.",
+    steps: { hat: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], kick: [0, 8], snare: [4, 12] } }
+];
+
+/* ---------- patrones propios (guardados en el navegador) ---------- */
+const newId = () => "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+// Un patrón de len compases guarda sus notas como pasos absolutos: 0 … len·16 − 1
+function sanitizeSteps(st, len){
+  if (!st || typeof st !== "object") return null;
+  const out = {};
+  for (const l of LANES) {
+    const a = Array.isArray(st[l.id]) ? st[l.id] : [];
+    out[l.id] = [...new Set(a.filter(n => Number.isInteger(n) && n >= 0 && n < len * STEPS))].sort((x, y) => x - y);
+  }
+  return out;
+}
+function sanitizePattern(p){
+  if (!p || typeof p.name !== "string" || !p.steps || typeof p.steps !== "object") return null;
+  // dura como mínimo lo que ocupan sus notas (así los archivos antiguos, sin "len", siguen valiendo)
+  let need = 1;
+  for (const l of LANES) {
+    if (!Array.isArray(p.steps[l.id])) continue;
+    for (const n of p.steps[l.id]) if (Number.isInteger(n) && n >= 0 && n < MAX_BARS * STEPS) need = Math.max(need, Math.floor(n / STEPS) + 1);
+  }
+  const given = Number.isInteger(p.len) ? Math.min(MAX_BARS, Math.max(1, p.len)) : 1;
+  const len = Math.max(given, need);
+  const steps = sanitizeSteps(p.steps, len);
+  if (LANES.every(l => !steps[l.id].length)) return null;
+  return { id: typeof p.id === "string" ? p.id : newId(), name: p.name.trim().slice(0, 60) || "Sin nombre",
+           desc: "Patrón propio.", custom: true, len, steps };
+}
+// compases por vuelta: lo elegido, redondeado hacia arriba a un múltiplo de la duración del patrón
+const lapBars = (pat, n) => Math.ceil(n / (pat.len || 1)) * (pat.len || 1);
+let custom = [];
+{
+  const seen = new Set();
+  for (const raw of store.get("custom", [])) {
+    const p = sanitizePattern(raw);
+    if (p && !seen.has(p.id)) { seen.add(p.id); custom.push(p); }
+  }
+}
+const allPatterns = () => PATTERNS.concat(custom);
+
+/* ---------- estado ---------- */
+let mapping = store.get("mapping", {});   // lane id -> número de nota MIDI
+let learning = null;                      // lane id que se está asignando
+let midiAccess = null;
+let ctx = null;                           // AudioContext
+let noiseBuf = null;
+
+let running = false;
+let session = null;                       // ejercicio en curso
+let review = null;                        // último ejercicio terminado (se muestra en reposo)
+let preview = null;                       // vista previa del patrón elegido
+const scheduledNodes = new Set();
+function track(n){ scheduledNodes.add(n); n.onended = () => scheduledNodes.delete(n); }
+const pulse = {};                         // lane id -> instante del último golpe (para el destello)
+
+/* ---------- audio ---------- */
+function getCtx(){
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.3, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+
+function playClick(when, accent){
+  const c = getCtx();
+  const o = c.createOscillator(), g = c.createGain();
+  o.frequency.value = accent ? 1600 : 1100;
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(accent ? 0.35 : 0.22, when + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
+  o.connect(g).connect(c.destination);
+  o.start(when); o.stop(when + 0.06);
+  track(o);
+}
+
+// when = instante del AudioContext (por defecto, ahora)
+function playSound(lane, vel, when){
+  const c = getCtx(), t = when != null ? when : c.currentTime, vol = Math.max(0.2, (vel || 100) / 127);
+  const g = c.createGain(); g.connect(c.destination);
+  if (lane === "kick") {
+    const o = c.createOscillator();
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    o.connect(g); o.start(t); o.stop(t + 0.3);
+    track(o);
+  } else {
+    const n = c.createBufferSource(); n.buffer = noiseBuf;
+    const f = c.createBiquadFilter();
+    if (lane === "snare") { f.type = "bandpass"; f.frequency.value = 1800; f.Q.value = 0.8; }
+    else { f.type = "highpass"; f.frequency.value = 7000; }
+    const dur = lane === "snare" ? 0.18 : 0.06;
+    g.gain.setValueAtTime(vol * (lane === "snare" ? 0.8 : 0.45), t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    n.connect(f).connect(g); n.start(t); n.stop(t + dur + 0.02);
+    track(n);
+  }
+}
+
+/* ---------- MIDI ---------- */
+async function initMIDI(){
+  if (!navigator.requestMIDIAccess) {
+    setMidiStatus(false, "Este navegador no soporta Web MIDI. Usa Chrome, Edge o Firefox de escritorio (o prueba con el teclado).");
+    return;
+  }
+  try {
+    midiAccess = await navigator.requestMIDIAccess();
+  } catch (e) {
+    setMidiStatus(false, "No se concedió permiso MIDI. Revisa el permiso del sitio en el navegador.");
+    return;
+  }
+  midiAccess.onstatechange = bindInputs;
+  bindInputs();
+}
+
+function bindInputs(){
+  const names = [];
+  for (const inp of midiAccess.inputs.values()) {
+    inp.onmidimessage = onMidi;
+    names.push(inp.name);
+  }
+  if (names.length) setMidiStatus(true, "Conectado: " + names.join(", "));
+  else setMidiStatus(false, "MIDI activo, pero no veo ningún dispositivo. Conecta el MPC por USB.");
+}
+
+function setMidiStatus(ok, text){
+  $("#midiStatus .dot").classList.toggle("on", ok);
+  $("#midiText").textContent = text;
+}
+
+function onMidi(e){
+  const [status, note, vel] = e.data;
+  if ((status & 0xf0) === 0x90 && vel > 0) {
+    handleHit({ src: "midi", note, vel, t: e.timeStamp });
+  }
+}
+
+document.addEventListener("keydown", e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const lane = LANES.find(l => l.key === e.key.toLowerCase());
+  if (!lane) return;
+  handleHit({ src: "key", lane: lane.id, vel: 100, t: e.timeStamp });
+});
+
+function laneForNote(note){
+  const l = LANES.find(l => mapping[l.id] === note);
+  return l ? l.id : null;
+}
+
+/* ---------- golpes ---------- */
+function handleHit(h){
+  if (learning) {
+    if (h.src === "midi") {
+      mapping[learning] = h.note;
+      store.set("mapping", mapping);
+      learning = null;
+      renderMapButtons();
+    }
+    return;
+  }
+  const lane = h.lane || laneForNote(h.note);
+  if (!lane) return;
+
+  pulse[lane] = performance.now();
+  flashButton(lane);
+  if (h.src === "key" || $("#chkSound").checked) playSound(lane, h.vel);
+  if (running && session.mode === "play") evaluateHit(lane, h);
+}
+
+function evaluateHit(lane, h){
+  const s = session;
+  const t = h.t - Number($("#rngLat").value);   // compensación de latencia
+  const cands = s.expected.filter(e => e.lane === lane && !e.matched && Math.abs(t - e.time) <= s.win);
+  if (!cands.length) {
+    // ignora golpes sueltos durante la cuenta atrás
+    if (t >= s.t0 - s.win) s.extras++;
+    return;
+  }
+  cands.sort((a, b) => Math.abs(t - a.time) - Math.abs(t - b.time));
+  const e = cands[0];
+  e.matched = true;
+  e.dev = t - e.time;
+  e.vel = h.vel;
+  const d = Math.abs(e.dev);
+  e.res = d <= 25 ? "perfect" : d <= 60 ? "good" : (e.dev < 0 ? "early" : "late");
+}
+
+/* ---------- patrones → notas esperadas ---------- */
+function currentPattern(){ return allPatterns().find(p => p.id === $("#selPattern").value) || PATTERNS[0]; }
+
+// Las notas se generan compás a compás (genBar), para poder repetir sin fin.
+// bars = compases por vuelta; en modo bucle la vuelta se repite hasta que pares.
+function makeSession(pat, bpm, bars, t0){
+  const stepMs = 60000 / bpm / 4;
+  const beatMs = stepMs * 4;
+  return { pat, bpm, bars, stepMs, beatMs, barMs: beatMs * 4, countInMs: beatMs * 4, t0,
+           win: Math.min(stepMs * 0.5, 140), expected: [], archive: [], genBars: 0,
+           extras: 0, mode: null, loop: false, lap: 0, lastLapAcc: null };
+}
+
+// Añade las notas del siguiente compás; con sched=true programa también el audio (metrónomo / modo escuchar)
+function genBar(s, sched){
+  const bar = s.genBars++;
+  const fresh = [];
+  const len = s.pat.len || 1, pb = bar % len;      // compás del patrón que toca ahora
+  for (const lane of Object.keys(s.pat.steps)) {
+    for (const abs of s.pat.steps[lane]) {
+      if (Math.floor(abs / STEPS) !== pb) continue;
+      const st = abs % STEPS;
+      fresh.push({ lane, bar, lap: Math.floor(bar / s.bars), step: st,
+                   time: s.t0 + (bar * STEPS + st) * s.stepMs, matched: false, res: null, fired: false });
+    }
+  }
+  s.expected.push(...fresh);
+  if (!sched) return;
+  const c = getCtx();
+  const when = ms => { const w = c.currentTime + (ms - performance.now()) / 1000; return w > c.currentTime ? w : null; };
+  if ($("#chkMetro").checked) {
+    for (let b = 0; b < 4; b++) { const w = when(s.t0 + bar * s.barMs + b * s.beatMs); if (w != null) playClick(w, b === 0); }
+  }
+  if (s.mode === "listen") {
+    for (const e of fresh) { const w = when(e.time); if (w != null) playSound(e.lane, LANES[LANE_IDX[e.lane]].vel, w); }
+  }
+}
+
+// Mantiene generado (y programado) lo que se verá / sonará en los próximos ~1,6 compases
+function genUpTo(s, now){
+  const limit = s.loop ? Infinity : s.bars;
+  while (s.genBars < limit && s.t0 + s.genBars * s.barMs < now + s.barMs * 1.6) genBar(s, true);
+}
+
+// Precisión (%) de una vuelta completa; null si aún no está completa o juzgada
+function lapAcc(s, lap){
+  const notes = s.archive.concat(s.expected).filter(e => e.lap === lap);
+  if (!notes.length || notes.some(e => !e.res)) return null;
+  const good = notes.filter(e => e.matched && Math.abs(e.dev) <= 60).length;
+  return Math.round(100 * good / notes.length);
+}
+
+function refreshPreview(){
+  const pat = currentPattern();
+  preview = makeSession(pat, Number($("#rngTempo").value), lapBars(pat, Number($("#selBars").value)), 0);
+  for (let b = 0; b < preview.bars; b++) genBar(preview, false);
+  review = null;
+  $("#patDesc").textContent = pat.desc + ((pat.len || 1) > 1 ? " · " + pat.len + " compases" : "");
+}
+
+/* ---------- carril (canvas) ---------- */
+const cv = $("#lane"), g2 = cv.getContext("2d");
+let W = 0, H = 0;
+const C = {
+  stripeA: "#191c22", stripeB: "#1e2229", beat: "#2a2f38", bar: "#454d5c",
+  muted: "#8b93a1", acc: "#6ea8fe",
+  perfect: "#3ecf8e", good: "#8fd9a8", early: "#f0b429", late: "#f0b429", miss: "#ef5350"
+};
+
+function resizeCanvas(){
+  const r = cv.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// ref = instante (ms) que está justo en el marcador; ses = ejercicio a dibujar
+function draw(ref, ses, wall){
+  g2.clearRect(0, 0, W, H);
+  const laneH = H / LANES.length;
+  const markerX = Math.round(W * 0.16);
+  const pxPerMs = (W * 0.17) / ses.beatMs;        // una negra ≈ 17 % del ancho
+  const X = t => markerX + (t - ref) * pxPerMs;
+  const r = Math.min(laneH * 0.3, 15);
+
+  LANES.forEach((l, i) => { g2.fillStyle = i % 2 ? C.stripeB : C.stripeA; g2.fillRect(0, i * laneH, W, laneH); });
+
+  // líneas de tiempo y de compás
+  const nBeats = ses.bars * 4;
+  g2.font = "11px system-ui, sans-serif";
+  const iFrom = Math.max(-4, Math.floor((ref - markerX / pxPerMs - ses.t0) / ses.beatMs));
+  let iTo = Math.ceil((ref + (W - markerX) / pxPerMs - ses.t0) / ses.beatMs);
+  if (!ses.loop) iTo = Math.min(iTo, nBeats);
+  for (let i = iFrom; i <= iTo; i++) {
+    const x = X(ses.t0 + i * ses.beatMs);
+    if (x < 0 || x > W) continue;
+    const isBar = i >= 0 && i % 4 === 0;
+    const isLap = ses.loop && i > 0 && i % nBeats === 0;   // principio de cada vuelta
+    g2.strokeStyle = isBar ? C.bar : C.beat;
+    g2.lineWidth = isLap ? 3 : isBar ? 1.5 : 1;
+    g2.beginPath(); g2.moveTo(x, 0); g2.lineTo(x, H); g2.stroke();
+    if (isBar && (ses.loop || i < nBeats)) { g2.fillStyle = C.muted; g2.fillText(String((i / 4) % ses.bars + 1), x + 4, 12); }
+  }
+
+  // notas
+  for (const e of ses.expected) {
+    const x = X(e.time);
+    if (x < -r || x > W + r) continue;
+    const y = LANE_IDX[e.lane] * laneH + laneH / 2;
+    const alpha = x >= markerX ? 1 : Math.max(0, 1 - (markerX - x) / (markerX * 0.9));
+    if (alpha <= 0) continue;
+    const col = e.res ? C[e.res] : LANES[LANE_IDX[e.lane]].color;
+    g2.globalAlpha = alpha * (e.res === "miss" ? 0.75 : 1);
+    g2.fillStyle = col;
+    g2.beginPath(); g2.arc(x, y, r, 0, Math.PI * 2); g2.fill();
+    if (e.res === "early" || e.res === "late") {
+      g2.fillStyle = "#0b1220"; g2.font = "bold 14px system-ui, sans-serif";
+      g2.textAlign = "center"; g2.textBaseline = "middle";
+      g2.fillText(e.res === "early" ? "←" : "→", x, y + 1);
+      g2.textAlign = "start"; g2.textBaseline = "alphabetic";
+    }
+    g2.globalAlpha = 1;
+  }
+
+  // marcador
+  g2.strokeStyle = C.acc; g2.lineWidth = 2;
+  g2.beginPath(); g2.moveTo(markerX, 0); g2.lineTo(markerX, H); g2.stroke();
+  LANES.forEach((l, i) => {
+    const y = i * laneH + laneH / 2;
+    g2.strokeStyle = C.acc; g2.lineWidth = 2;
+    g2.beginPath(); g2.arc(markerX, y, r + 5, 0, Math.PI * 2); g2.stroke();
+    const p = wall - (pulse[l.id] || -1e9);
+    if (p < 180) {
+      const k = p / 180;
+      g2.globalAlpha = 1 - k;
+      g2.strokeStyle = l.color; g2.lineWidth = 3;
+      g2.beginPath(); g2.arc(markerX, y, r + 5 + k * 12, 0, Math.PI * 2); g2.stroke();
+      g2.globalAlpha = 1;
+    }
+    g2.fillStyle = C.muted; g2.font = "12px system-ui, sans-serif";
+    g2.fillText(l.name, 10, i * laneH + 18);
+  });
+}
+
+/* ---------- asignación de pads ---------- */
+function renderMapButtons(){
+  const box = $("#mapButtons");
+  box.innerHTML = "";
+  for (const l of LANES) {
+    const b = document.createElement("button");
+    b.dataset.lane = l.id;
+    const note = mapping[l.id];
+    if (learning === l.id) { b.className = "listening"; b.textContent = l.name + ": golpea un pad…"; }
+    else b.textContent = l.name + ": " + (note != null ? "nota " + note : "sin asignar") + "  (tecla " + l.key.toUpperCase() + ")";
+    b.addEventListener("click", () => {
+      learning = learning === l.id ? null : l.id;
+      renderMapButtons();
+    });
+    box.appendChild(b);
+  }
+}
+function flashButton(lane){
+  const b = document.querySelector(`#mapButtons button[data-lane="${lane}"]`);
+  if (!b) return;
+  b.classList.add("flash");
+  setTimeout(() => b.classList.remove("flash"), 90);
+}
+
+/* ---------- ejercicio ---------- */
+// opts.pat: patrón del editor (se escucha en bucle y se puede seguir editando mientras suena)
+function startSession(mode, opts){
+  const c = getCtx();
+  const now = performance.now();
+  const bpm = Number($("#rngTempo").value);
+  const fromEditor = !!(opts && opts.pat);
+  const pat = fromEditor ? opts.pat : currentPattern();
+  const s = makeSession(pat, bpm, fromEditor ? editBars() : lapBars(pat, Number($("#selBars").value)), now + 400 + (60000 / bpm) * 4);
+  // el patrón del editor puede cambiar de duración mientras suena: la vuelta lo sigue
+  if (fromEditor) Object.defineProperty(s, "bars", { get: editBars });
+  s.mode = mode;
+  s.loop = fromEditor ? true : $("#chkLoop").checked;
+  s.fromEditor = fromEditor;
+
+  // cuenta atrás de 4 tiempos; el resto del audio lo programa genUpTo según avanza
+  const ctxNow = c.currentTime;
+  for (let i = 0; i < 4; i++) playClick(ctxNow + (s.t0 - s.countInMs + i * s.beatMs - now) / 1000, i === 0);
+
+  session = s;
+  genUpTo(s, now);
+  review = null;
+  running = true;
+  $("#results").classList.add("hidden");
+  setRunningUI(true, mode, fromEditor);
+}
+
+function setRunningUI(on, mode, fromEditor){
+  $("#btnStart").textContent = on && mode === "play" ? "Parar" : "Practicar";
+  $("#btnListen").textContent = on && mode === "listen" && !fromEditor ? "■ Parar" : "▶ Escuchar";
+  $("#edPlay").textContent = on && fromEditor ? "■ Parar" : "▶ Escuchar (bucle)";
+  $("#btnStart").disabled = on && mode === "listen";
+  $("#btnListen").disabled = on && (mode === "play" || fromEditor);
+  $("#edPlay").disabled = on && !fromEditor;
+  ["#selPattern", "#rngTempo", "#selBars", "#chkLoop"].forEach(s => $(s).disabled = on);
+}
+
+// devuelve true cuando el ejercicio ha terminado
+function updateRun(now){
+  const s = session;
+  genUpTo(s, now);
+
+  for (const e of s.expected) {
+    if (s.mode === "play") {
+      // nota fallada: su ventana ya pasó sin golpe
+      if (!e.matched && !e.res && now > e.time + s.win) e.res = "miss";
+    } else if (!e.fired && now >= e.time) {
+      e.fired = true; pulse[e.lane] = now;
+    }
+  }
+
+  // en bucle, las notas ya lejanas pasan al archivo para que la lista no crezca sin fin
+  if (s.loop) {
+    const cut = now - s.barMs * 2;
+    if (s.expected.length && s.expected.some(e => e.time < cut)) {
+      const keep = [];
+      for (const e of s.expected) (e.time < cut ? s.archive : keep).push(e);
+      s.expected = keep;
+    }
+  }
+
+  const pos = (now - s.t0) / s.stepMs;               // posición en semicorcheas
+  let done = false;
+
+  if (pos < 0) {
+    const beat = Math.floor((pos + 16) / 4) + 1;
+    $("#status").textContent = "Cuenta atrás… " + Math.min(4, Math.max(1, beat));
+  } else {
+    const gbar = Math.floor(pos / STEPS);            // compás global desde el inicio
+    if (!s.loop && gbar >= s.bars) {
+      $("#status").textContent = "Terminando…";
+      if (now > s.t0 + s.bars * STEPS * s.stepMs + s.win + 60) done = true;
+    } else {
+      const lap = Math.floor(gbar / s.bars), bar = gbar % s.bars;
+      if (lap > s.lap) {                             // acaba de empezar una vuelta nueva
+        if (s.mode === "play") s.lastLapAcc = lapAcc(s, lap - 1);
+        s.lap = lap;
+      }
+      $("#status").textContent = (s.mode === "listen" ? "Escuchando · " : "")
+        + (s.loop ? "Vuelta " + (lap + 1) + " · " : "")
+        + "Compás " + (bar + 1) + " de " + s.bars
+        + (s.lastLapAcc != null ? " · vuelta anterior: " + s.lastLapAcc + "%" : "");
+    }
+  }
+  return done;
+}
+
+function stopSession(){
+  running = false;
+  scheduledNodes.forEach(o => { try { o.stop(); } catch {} });
+  scheduledNodes.clear();
+  $("#status").textContent = "";
+  setRunningUI(false);
+}
+
+function finishSession(){
+  const s = session;
+  stopSession();
+  if (s.mode !== "play") return;
+  const notes = s.archive.concat(s.expected).filter(e => e.res);   // solo las ya juzgadas
+  if (!s.loop) review = s;
+
+  const hits = notes.filter(e => e.matched);
+  const good = hits.filter(e => Math.abs(e.dev) <= 60).length;
+  const acc = notes.length ? Math.round(100 * good / notes.length) : 0;
+  const meanAbs = avg(hits.map(e => Math.abs(e.dev)));
+  const mean = avg(hits.map(e => e.dev));
+
+  $("#resAcc").textContent = acc + "%";
+  $("#resDev").textContent = hits.length ? Math.round(meanAbs) + " ms" : "–";
+  $("#resExtra").textContent = s.extras;
+
+  let txt;
+  if (!hits.length) txt = "No he detectado ningún golpe. Comprueba la conexión y la asignación de pads.";
+  else if (hits.length >= 4 && mean > 12) txt = "Tiendes a tocar algo tarde (" + Math.round(mean) + " ms de media). Si te pasa siempre, sube la compensación de latencia; si solo en notas difíciles, es práctica.";
+  else if (hits.length >= 4 && mean < -12) txt = "Tiendes a adelantarte (" + Math.round(-mean) + " ms de media). Intenta escuchar el clic y esperar un poco más.";
+  else txt = "Tu timing está bien centrado respecto al pulso.";
+  $("#resText").textContent = txt;
+
+  const rows = $("#resTable");
+  rows.innerHTML = "";
+  for (const l of LANES) {
+    const exp = notes.filter(e => e.lane === l.id);
+    if (!exp.length) continue;
+    const m = exp.filter(e => e.matched);
+    const tr = document.createElement("tr");
+    const dev = m.length ? (avg(m.map(e => e.dev)) >= 0 ? "+" : "") + Math.round(avg(m.map(e => e.dev))) + " ms" : "–";
+    const vel = m.length ? Math.round(avg(m.map(e => e.vel))) : "–";
+    tr.innerHTML = "<td>" + l.name + "</td><td>" + m.length + " / " + exp.length + "</td><td>" + dev + "</td><td>" + vel + "</td>";
+    rows.appendChild(tr);
+  }
+
+  const best = store.get("best", {});
+  const prev = best[s.pat.id];
+  let bestTxt;
+  if (s.loop) bestTxt = "En modo bucle no se guardan récords.";
+  else if (!prev || acc > prev.acc) { best[s.pat.id] = { acc, bpm: s.bpm }; store.set("best", best); bestTxt = prev ? "¡Nuevo récord en este patrón! (antes " + prev.acc + "%)" : "Primer resultado guardado para este patrón."; }
+  else bestTxt = "Tu récord en este patrón: " + prev.acc + "% a " + prev.bpm + " BPM.";
+  $("#resBest").textContent = bestTxt;
+
+  // precisión de cada vuelta completa (solo en bucle)
+  const laps = [];
+  if (s.loop) {
+    for (let lap = 0; (lap + 1) * s.bars <= s.genBars; lap++) {
+      const a = lapAcc(s, lap);
+      if (a == null) break;
+      laps.push(a);
+    }
+  }
+  $("#resLaps").textContent = laps.length ? "Precisión por vuelta: " + laps.map((a, i) => (i + 1) + ") " + a + " %").join(" · ") : "";
+
+  $("#results").classList.remove("hidden");
+  $("#results").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+/* ---------- bucle de dibujo ---------- */
+function tick(){
+  const wall = performance.now();
+  if (running && updateRun(wall)) finishSession();
+  updateEdPlayhead(wall);
+  if (running) draw(wall, session, wall);
+  else if (review) draw(review.t0, review, wall);   // repaso del último ejercicio
+  else draw(0, preview, wall);                      // vista previa del patrón
+  requestAnimationFrame(tick);
+}
+
+/* ---------- editor de patrones ---------- */
+// edit.steps son los arrays que lee el ejercicio al escuchar: se modifican siempre "in place"
+// edit.steps usa pasos absolutos (0 … len·16 − 1); edit.bar es el compás que se muestra en la rejilla
+const edit = { id: null, name: "", len: 1, bar: 0, steps: { hat: [], snare: [], kick: [] } };
+const editBars = () => edit.len === 1 ? 2 : edit.len;   // con 1 compás se escucha de 2 en 2, como antes
+let edStep = -1, painting = null;
+
+function populateSelect(selId){
+  const sel = $("#selPattern");
+  sel.innerHTML = "";
+  const group = (label, list) => {
+    const g = document.createElement("optgroup");
+    g.label = label;
+    for (const p of list) { const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; g.appendChild(o); }
+    sel.appendChild(g);
+  };
+  group("Patrones de ejemplo", PATTERNS);
+  if (custom.length) group("Mis patrones", custom);
+  sel.value = allPatterns().some(p => p.id === selId) ? selId : PATTERNS[0].id;
+}
+
+const edMsg = t => { $("#edMsg").textContent = t; };
+const saveCustom = () => store.set("custom", custom.map(p => ({ id: p.id, name: p.name, len: p.len, steps: p.steps })));
+const cellEl = (lane, step) => document.querySelector(`.edcell[data-lane="${lane}"][data-step="${step}"]`);
+
+function buildEditorGrid(){
+  const grid = $("#edGrid");
+  grid.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "edrow edhead";
+  head.appendChild(document.createElement("div"));
+  const sub = ["", "e", "&", "a"];
+  for (let i = 0; i < STEPS; i++) {
+    const s = document.createElement("span");
+    s.textContent = i % 4 === 0 ? String(i / 4 + 1) : sub[i % 4];
+    if (i % 4 === 0 && i > 0) s.className = "beat";
+    head.appendChild(s);
+  }
+  grid.appendChild(head);
+  for (const l of LANES) {
+    const row = document.createElement("div");
+    row.className = "edrow";
+    row.style.setProperty("--c", l.color);
+    const name = document.createElement("div");
+    name.className = "name"; name.textContent = l.name;
+    row.appendChild(name);
+    for (let i = 0; i < STEPS; i++) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "edcell" + (i % 4 === 0 && i > 0 ? " beat" : "");
+      b.dataset.lane = l.id; b.dataset.step = i;
+      b.setAttribute("aria-label", l.name + ", paso " + (i + 1));
+      row.appendChild(b);
+    }
+    grid.appendChild(row);
+  }
+}
+
+function paintEditor(){
+  const base = edit.bar * STEPS;
+  document.querySelectorAll(".edcell").forEach(c => c.classList.toggle("on", edit.steps[c.dataset.lane].includes(base + +c.dataset.step)));
+  $("#edName").value = edit.name;
+  $("#edLen").value = String(edit.len);
+  $("#edDelete").classList.toggle("hidden", !edit.id);
+  $("#edCopy").classList.toggle("hidden", edit.len < 2);
+  renderTabs();
+}
+
+const barHasNotes = b => LANES.some(l => edit.steps[l.id].some(a => Math.floor(a / STEPS) === b));
+
+function renderTabs(){
+  const box = $("#edTabs");
+  box.innerHTML = "";
+  edStep = -2;                                   // fuerza a redibujar el cursor
+  if (edit.len < 2) return;
+  for (let b = 0; b < edit.len; b++) {
+    const t = document.createElement("button");
+    t.type = "button";
+    t.className = "tab" + (b === edit.bar ? " active" : "") + (barHasNotes(b) ? " has" : "");
+    t.dataset.bar = b;
+    t.textContent = "Compás " + (b + 1);
+    t.setAttribute("role", "tab");
+    t.setAttribute("aria-selected", b === edit.bar ? "true" : "false");
+    box.appendChild(t);
+  }
+}
+
+function copyBar(){
+  const from = edit.bar, to = (from + 1) % edit.len;
+  if (to === from) return;
+  for (const l of LANES) {
+    const a = edit.steps[l.id];
+    const copied = a.filter(x => Math.floor(x / STEPS) === from).map(x => x - from * STEPS + to * STEPS);
+    const keep = a.filter(x => Math.floor(x / STEPS) !== to);
+    a.length = 0; a.push(...keep, ...copied); a.sort((x, y) => x - y);
+  }
+  edMsg("Compás " + (from + 1) + " copiado sobre el compás " + (to + 1) + ".");
+  paintEditor();
+}
+
+function clearBar(){
+  for (const l of LANES) {
+    const a = edit.steps[l.id], keep = a.filter(x => Math.floor(x / STEPS) !== edit.bar);
+    a.length = 0; a.push(...keep);
+  }
+  paintEditor();
+}
+
+function changeLen(n, selectEl){
+  const lost = LANES.some(l => edit.steps[l.id].some(a => a >= n * STEPS));
+  if (lost && !confirm("Se perderán las notas de los compases que quitas. ¿Continuar?")) { selectEl.value = String(edit.len); return; }
+  for (const l of LANES) { const a = edit.steps[l.id], keep = a.filter(x => x < n * STEPS); a.length = 0; a.push(...keep); }
+  edit.len = n;
+  if (edit.bar >= n) edit.bar = n - 1;
+  paintEditor();
+}
+
+function setSteps(src){
+  for (const l of LANES) { const a = edit.steps[l.id]; a.length = 0; a.push(...(src[l.id] || [])); }
+}
+
+// step = paso dentro del compás que se ve (0–15)
+function setCell(lane, step, val){
+  const abs = edit.bar * STEPS + step;
+  const a = edit.steps[lane], i = a.indexOf(abs);
+  if (val && i < 0) { a.push(abs); a.sort((x, y) => x - y); playSound(lane, LANES[LANE_IDX[lane]].vel); }
+  else if (!val && i >= 0) a.splice(i, 1);
+  else return;
+  cellEl(lane, step).classList.toggle("on", val);
+  if (edit.len > 1) renderTabs();               // actualiza el punto de "este compás tiene notas"
+}
+
+function updateEdPlayhead(now){
+  let key = -1, pb = -1, st = -1;
+  if (running && session && session.fromEditor) {
+    const pos = (now - session.t0) / session.stepMs;
+    if (pos >= 0) { st = Math.floor(pos % STEPS); pb = Math.floor(pos / STEPS) % edit.len; key = pb * 100 + st; }
+  }
+  if (key >= 0 && pb !== edit.bar && $("#edFollow").checked) { edit.bar = pb; paintEditor(); }
+  if (key === edStep) return;
+  edStep = key;
+  document.querySelectorAll(".edcell.now, .tab.now").forEach(c => c.classList.remove("now"));
+  if (key < 0) return;
+  if (pb === edit.bar) document.querySelectorAll(`.edcell[data-step="${st}"]`).forEach(c => c.classList.add("now"));
+  const tab = document.querySelector(`.tab[data-bar="${pb}"]`);
+  if (tab) tab.classList.add("now");
+}
+
+function loadSelected(){
+  const p = currentPattern();
+  edit.id = p.custom ? p.id : null;
+  edit.name = p.custom ? p.name : "Copia de " + p.name.replace(/^\d+\.\s*/, "");
+  edit.len = p.len || 1;
+  edit.bar = 0;
+  setSteps(p.steps);
+  paintEditor();
+  edMsg(p.custom ? "Editando «" + p.name + "»." : "Copia del patrón de ejemplo: al guardar se crea uno nuevo.");
+}
+
+function saveEdited(){
+  const name = $("#edName").value.trim();
+  if (!name) { edMsg("Ponle un nombre al patrón."); $("#edName").focus(); return null; }
+  const len = edit.len, steps = sanitizeSteps(edit.steps, len);
+  if (LANES.every(l => !steps[l.id].length)) { edMsg("Añade al menos una nota."); return null; }
+  const idx = edit.id ? custom.findIndex(x => x.id === edit.id) : -1;
+  let p;
+  if (idx >= 0) { p = { ...custom[idx], name, len, steps }; custom[idx] = p; }   // objeto nuevo: no toca un ejercicio en marcha
+  else { p = { id: newId(), name, desc: "Patrón propio.", custom: true, len, steps }; custom.push(p); edit.id = p.id; }
+  edit.name = name;
+  saveCustom();
+  populateSelect($("#selPattern").value);
+  refreshPreview();
+  paintEditor();
+  return p;
+}
+
+function deleteEdited(){
+  const p = custom.find(x => x.id === edit.id);
+  if (!p) return;
+  if (!confirm("¿Eliminar el patrón «" + p.name + "»?")) return;
+  custom = custom.filter(x => x.id !== p.id);
+  saveCustom();
+  const sel = $("#selPattern"), wasSel = sel.value === p.id;
+  populateSelect(wasSel ? PATTERNS[0].id : sel.value);
+  if (wasSel) sel.dispatchEvent(new Event("change"));
+  edit.id = null;
+  paintEditor();
+  edMsg("Patrón eliminado.");
+}
+
+function exportPatterns(){
+  if (!custom.length) { edMsg("Todavía no tienes patrones propios que exportar."); return; }
+  const data = { app: "pad-trainer", version: 2, patterns: custom.map(p => ({ name: p.name, len: p.len, steps: p.steps })) };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = "pad-trainer-patrones.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  edMsg("Exportados " + custom.length + " patrones.");
+}
+
+async function importPatterns(file){
+  if (!file) return;
+  let added = 0, skipped = 0;
+  try {
+    if (file.size > 1e6) throw new Error("demasiado grande");
+    const data = JSON.parse(await file.text());
+    const list = Array.isArray(data) ? data : data.patterns;
+    if (!Array.isArray(list)) throw new Error("formato");
+    for (const raw of list.slice(0, 200)) {
+      const p = sanitizePattern({ name: raw && raw.name, len: raw && raw.len, steps: raw && raw.steps });   // siempre con id nuevo
+      const dup = p && custom.some(c => c.name === p.name && c.len === p.len && JSON.stringify(c.steps) === JSON.stringify(p.steps));
+      if (!p || dup) { skipped++; continue; }
+      custom.push(p); added++;
+    }
+    saveCustom();
+    populateSelect($("#selPattern").value);
+    edMsg("Importados " + added + " patrones" + (skipped ? " (" + skipped + " omitidos: repetidos o no válidos)" : "") + ".");
+  } catch {
+    edMsg("No he podido leer ese archivo: no parece un archivo de patrones de Pad Trainer.");
+  }
+}
+
+function initEditor(){
+  buildEditorGrid();
+  paintEditor();
+  const grid = $("#edGrid");
+
+  // pulsar o arrastrar: el primer casilla decide si se pone o se quita
+  grid.addEventListener("pointerdown", e => {
+    const c = e.target.closest(".edcell");
+    if (!c) return;
+    e.preventDefault();
+    const lane = c.dataset.lane, step = +c.dataset.step;
+    painting = edit.steps[lane].indexOf(edit.bar * STEPS + step) < 0;
+    setCell(lane, step, painting);
+  });
+  grid.addEventListener("pointermove", e => {
+    if (painting === null) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const c = el && el.closest ? el.closest(".edcell") : null;
+    if (c) setCell(c.dataset.lane, +c.dataset.step, painting);
+  });
+  window.addEventListener("pointerup", () => { painting = null; });
+  window.addEventListener("pointercancel", () => { painting = null; });
+  // teclado (Enter / espacio): el ratón ya se ha tratado en pointerdown
+  grid.addEventListener("click", e => {
+    if (e.detail !== 0) return;
+    const c = e.target.closest(".edcell");
+    if (c) setCell(c.dataset.lane, +c.dataset.step, !edit.steps[c.dataset.lane].includes(edit.bar * STEPS + +c.dataset.step));
+  });
+  $("#edTabs").addEventListener("click", e => {
+    const t = e.target.closest(".tab");
+    if (t) { edit.bar = +t.dataset.bar; paintEditor(); }
+  });
+  $("#edLen").addEventListener("change", e => changeLen(+e.target.value, e.target));
+  $("#edCopy").addEventListener("click", copyBar);
+  $("#edClearBar").addEventListener("click", clearBar);
+
+  $("#edName").addEventListener("input", e => { edit.name = e.target.value; });
+  $("#edLoad").addEventListener("click", loadSelected);
+  $("#edNew").addEventListener("click", () => { edit.id = null; edit.name = ""; edit.len = 1; edit.bar = 0; setSteps({}); paintEditor(); edMsg("Patrón en blanco."); $("#edName").focus(); });
+  $("#edPlay").addEventListener("click", () => running ? stopSession() : startSession("listen", { pat: edit }));
+  $("#edSave").addEventListener("click", () => { if (saveEdited()) edMsg("Guardado en «Mis patrones»."); });
+  $("#edSavePlay").addEventListener("click", () => {
+    if (running) stopSession();
+    const p = saveEdited();
+    if (!p) return;
+    const sel = $("#selPattern");
+    sel.value = p.id;
+    sel.dispatchEvent(new Event("change"));
+    edMsg("Guardado y seleccionado en el ejercicio.");
+    $("#h-ex").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("#edDelete").addEventListener("click", deleteEdited);
+  $("#edExport").addEventListener("click", exportPatterns);
+  $("#edImport").addEventListener("click", () => $("#edFile").click());
+  $("#edFile").addEventListener("change", e => { importPatterns(e.target.files[0]); e.target.value = ""; });
+}
+
+/* ---------- arranque ---------- */
+function init(){
+  const sel = $("#selPattern");
+  const settings = store.get("settings", {});
+  populateSelect(settings.pattern);
+  if (settings.tempo) $("#rngTempo").value = settings.tempo;
+  if (settings.bars) $("#selBars").value = settings.bars;
+  if (settings.lat != null) $("#rngLat").value = settings.lat;
+  if (settings.loop) $("#chkLoop").checked = true;
+  $("#valTempo").textContent = $("#rngTempo").value;
+  $("#valLat").textContent = $("#rngLat").value;
+
+  const saveSettings = () => store.set("settings", {
+    pattern: sel.value, tempo: $("#rngTempo").value, bars: $("#selBars").value, lat: $("#rngLat").value, loop: $("#chkLoop").checked
+  });
+  sel.addEventListener("change", () => { refreshPreview(); saveSettings(); });
+  $("#selBars").addEventListener("change", () => { refreshPreview(); saveSettings(); });
+  $("#rngTempo").addEventListener("input", () => { $("#valTempo").textContent = $("#rngTempo").value; refreshPreview(); saveSettings(); });
+  $("#rngLat").addEventListener("input", () => { $("#valLat").textContent = $("#rngLat").value; saveSettings(); });
+
+  $("#btnMidi").addEventListener("click", initMIDI);
+  // en bucle, "Parar" cierra el ejercicio y enseña el resultado de lo tocado hasta ese momento
+  $("#btnStart").addEventListener("click", () => running ? (session.loop && session.mode === "play" ? finishSession() : stopSession()) : startSession("play"));
+  $("#chkLoop").addEventListener("change", () => saveSettings());
+  $("#btnListen").addEventListener("click", () => running ? stopSession() : startSession("listen"));
+
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+  refreshPreview();
+  renderMapButtons();
+  initEditor();
+  requestAnimationFrame(tick);
+
+  // si el permiso MIDI ya se concedió antes, conecta sin pulsar nada
+  if (navigator.permissions && navigator.requestMIDIAccess) {
+    navigator.permissions.query({ name: "midi" }).then(p => { if (p.state === "granted") initMIDI(); }).catch(() => {});
+  }
+}
+init();
+</script>
+</body>
+</html>
