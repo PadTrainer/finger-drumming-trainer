@@ -215,26 +215,113 @@ const LANE_IDX = Object.fromEntries(LANES.map((l, i) => [l.id, i]));
 const STEPS = 16; // semicorcheas por compás (4/4)
 const MAX_BARS = 8; // compases máximos de un patrón
 
-// Cada patrón es un compás de 16 pasos (0–15). Se repite durante todo el ejercicio.
+// Cada patrón dura len compases (1 por defecto) de 16 pasos. Las notas son pasos absolutos: 0 … len·16 − 1.
+// level: 1–5 (dificultad) · bpm: tempo sugerido para empezar a practicarlo
+const range = (from, to, by = 1) => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, i) => from + i * by);
+const inBar = (arr, n) => arr.map(x => x + n * STEPS);   // lleva las notas de un compás al compás n (0 = primero)
+const E8 = range(0, 14, 2);        // corcheas
+const S16 = range(0, 15);          // semicorcheas
+const OFF = [2, 6, 10, 14];        // contratiempos
+
+const LEVELS = ["Nivel 1 · Principiante", "Nivel 2 · Fácil", "Nivel 3 · Intermedio", "Nivel 4 · Avanzado", "Nivel 5 · Experto"];
+const DEFAULT_ID = "basico";
+
 const PATTERNS = [
-  { id: "basico",   name: "1. Kick y snare básico",
+  // ---------- Nivel 1: pulso y una o dos manos ----------
+  { id: "pulso", level: 1, bpm: 70, name: "Pulso en negras",
+    desc: "Solo hi-hat en cada tiempo. Para sentir el metrónomo.",
+    steps: { hat: [0, 4, 8, 12] } },
+  { id: "basico", level: 1, bpm: 70, name: "Kick y snare básico",
     desc: "Kick en los tiempos 1 y 3, snare en el 2 y el 4. Para fijar el pulso.",
     steps: { kick: [0, 8], snare: [4, 12] } },
-  { id: "rock",     name: "2. Rock con hi-hat en corcheas",
+  { id: "corcheas", level: 1, bpm: 70, name: "Hi-hat en corcheas",
+    desc: "Hi-hat en cada corchea: dos golpes por tiempo, sin parar.",
+    steps: { hat: E8 } },
+  { id: "rock", level: 1, bpm: 75, name: "Rock con hi-hat en corcheas",
     desc: "El básico más hi-hat en cada corchea.",
-    steps: { hat: [0,2,4,6,8,10,12,14], kick: [0, 8], snare: [4, 12] } },
-  { id: "four",     name: "3. Four on the floor",
+    steps: { hat: E8, kick: [0, 8], snare: [4, 12] } },
+
+  // ---------- Nivel 2: grooves clásicos ----------
+  { id: "four", level: 2, bpm: 100, name: "Four on the floor",
     desc: "Kick en todas las negras y hi-hat a contratiempo, estilo house.",
-    steps: { hat: [2,6,10,14], kick: [0,4,8,12], snare: [4, 12] } },
-  { id: "hiphop",   name: "4. Boom bap sencillo",
+    steps: { hat: OFF, kick: [0, 4, 8, 12], snare: [4, 12] } },
+  { id: "hiphop", level: 2, bpm: 85, name: "Boom bap sencillo",
     desc: "Kick con un golpe sincopado antes del tiempo 3.",
-    steps: { hat: [0,2,4,6,8,10,12,14], kick: [0, 10], snare: [4, 12] } },
-  { id: "sincopa",  name: "5. Kick sincopado",
+    steps: { hat: E8, kick: [0, 10], snare: [4, 12] } },
+  { id: "rockextra", level: 2, bpm: 80, name: "Rock con kick extra",
+    desc: "El kick añade un golpe en el «y» del 3.",
+    steps: { hat: E8, kick: [0, 8, 10], snare: [4, 12] } },
+  { id: "pop", level: 2, bpm: 90, name: "Pop básico",
+    desc: "Kick en el 1, en el «y» del 2 y en el 3.",
+    steps: { hat: E8, kick: [0, 6, 8], snare: [4, 12] } },
+  { id: "disco", level: 2, bpm: 105, name: "Disco",
+    desc: "Kick en todas las negras, snare en el 2 y el 4 y hi-hat sin parar.",
+    steps: { hat: E8, kick: [0, 4, 8, 12], snare: [4, 12] } },
+  { id: "onedrop", level: 2, bpm: 70, name: "Reggae «one drop»",
+    desc: "El tiempo 1 queda vacío: kick y snare caen juntos en el 3.",
+    steps: { hat: E8, kick: [8], snare: [8] } },
+
+  // ---------- Nivel 3: síncopas y estilos ----------
+  { id: "sincopa", level: 3, bpm: 80, name: "Kick sincopado",
     desc: "El kick cae entre tiempos; la snare sigue marcando el 2 y el 4.",
-    steps: { hat: [0,2,4,6,8,10,12,14], kick: [0, 6, 8, 11], snare: [4, 12] } },
-  { id: "semis",    name: "6. Hi-hat en semicorcheas",
+    steps: { hat: E8, kick: [0, 6, 8, 11], snare: [4, 12] } },
+  { id: "semis", level: 3, bpm: 70, name: "Hi-hat en semicorcheas",
     desc: "Más velocidad en la mano del hi-hat, con kick y snare por debajo.",
-    steps: { hat: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], kick: [0, 8], snare: [4, 12] } }
+    steps: { hat: S16, kick: [0, 8], snare: [4, 12] } },
+  { id: "hiphop2", level: 3, bpm: 88, name: "Hip hop clásico",
+    desc: "Kick en el 1, en la «a» del 2 y en el «y» del 3.",
+    steps: { hat: E8, kick: [0, 7, 10], snare: [4, 12] } },
+  { id: "garage", level: 3, bpm: 130, name: "UK garage 2-step",
+    desc: "Hi-hat a contratiempo, kick en el 1 y en el «y» del 3, snare en el 2 y el 4.",
+    steps: { hat: OFF, kick: [0, 10], snare: [4, 12] } },
+  { id: "dembow", level: 3, bpm: 90, name: "Reggaetón (dembow)",
+    desc: "Kick en las cuatro negras y snare con el patrón sincopado 3-3-2 del dembow.",
+    steps: { kick: [0, 4, 8, 12], snare: [3, 6, 11, 14] } },
+  { id: "clave", level: 3, bpm: 90, name: "Clave de son 3-2",
+    desc: "La snare toca la clave (tres golpes y luego dos), con kick en 1 y 3 y hi-hat a contratiempo.",
+    steps: { hat: OFF, kick: [0, 8], snare: [0, 3, 6, 10, 12] } },
+
+  // ---------- Nivel 4: semicorcheas, ráfagas y varios compases ----------
+  { id: "funk", level: 4, bpm: 85, name: "Funk con hi-hat en semicorcheas",
+    desc: "Hi-hat sin parar y kick sincopado.",
+    steps: { hat: S16, kick: [0, 3, 10, 13], snare: [4, 12] } },
+  { id: "breakbeat", level: 4, bpm: 95, name: "Breakbeat sincopado",
+    desc: "Kick doble al inicio y un golpe extra de snare antes del 3.",
+    steps: { hat: E8, kick: [0, 2, 10], snare: [4, 7, 12] } },
+  { id: "trap", level: 4, bpm: 70, name: "Trap «half-time»",
+    desc: "Snare solo en el 3, kick sincopado y hi-hat con una pequeña ráfaga.",
+    steps: { hat: [0, 2, 4, 6, 8, 10, 11, 12, 14, 15], kick: [0, 6, 13], snare: [8] } },
+  { id: "houses", level: 4, bpm: 110, name: "House con hi-hat en parejas",
+    desc: "Four on the floor con hi-hat en parejas de semicorcheas a contratiempo.",
+    steps: { hat: [2, 3, 6, 7, 10, 11, 14, 15], kick: [0, 4, 8, 12], snare: [4, 12] } },
+  { id: "rockfill", level: 4, len: 4, bpm: 75, name: "Rock con relleno",
+    desc: "Tres compases de rock y un cuarto con relleno de snare.",
+    steps: {
+      hat:   [...E8, ...inBar(E8, 1), ...inBar(E8, 2), ...inBar([0, 2, 4], 3)],
+      kick:  [0, 8, ...inBar([0, 8], 1), ...inBar([0, 8], 2), ...inBar([0], 3)],
+      snare: [4, 12, ...inBar([4, 12], 1), ...inBar([4, 12], 2), ...inBar([4, 8, 10, 12, 13, 14, 15], 3)] } },
+
+  // ---------- Nivel 5: independencia, polirritmia y velocidad ----------
+  { id: "tres3", level: 5, len: 3, bpm: 70, name: "Hi-hat de 3 en 3",
+    desc: "El hi-hat marca grupos de 3 semicorcheas mientras kick y snare siguen el compás. Se cierra el ciclo cada 3 compases.",
+    steps: { hat: range(0, 45, 3), kick: [0, 8, ...inBar([0, 8], 1), ...inBar([0, 8], 2)],
+             snare: [4, 12, ...inBar([4, 12], 1), ...inBar([4, 12], 2)] } },
+  { id: "kickdenso", level: 5, bpm: 80, name: "Funk con kick denso",
+    desc: "Hi-hat en semicorcheas y kick con seis golpes.",
+    steps: { hat: S16, kick: [0, 3, 5, 8, 10, 13], snare: [4, 12] } },
+  { id: "alt16", level: 5, bpm: 60, name: "Kick y snare alternos",
+    desc: "Kick y snare se alternan en semicorcheas: una mano, otra mano, sin respirar.",
+    steps: { kick: range(0, 14, 2), snare: range(1, 15, 2) } },
+  { id: "break2", level: 5, len: 2, bpm: 90, name: "Breakbeat con variación",
+    desc: "Un compás de breakbeat y otro con kick y snare más movidos.",
+    steps: { hat: [...E8, ...inBar(E8, 1)],
+             kick: [0, 2, 10, ...inBar([0, 3, 5, 10, 11], 1)],
+             snare: [4, 7, 12, ...inBar([4, 9, 12, 14, 15], 1)] } },
+  { id: "trap2", level: 5, len: 2, bpm: 75, name: "Trap con ráfaga final",
+    desc: "El segundo compás cierra con una ráfaga de hi-hat en semicorcheas.",
+    steps: { hat: [0, 2, 4, 6, 8, 10, 11, 12, 14, 15, ...inBar([0, 2, 4, 6, 8, 10, 12, 13, 14, 15], 1)],
+             kick: [0, 6, 13, ...inBar([0, 6, 10], 1)],
+             snare: [8, ...inBar([8], 1)] } }
 ];
 
 /* ---------- patrones propios (guardados en el navegador) ---------- */
@@ -430,7 +517,7 @@ function evaluateHit(lane, h){
 }
 
 /* ---------- patrones → notas esperadas ---------- */
-function currentPattern(){ return allPatterns().find(p => p.id === $("#selPattern").value) || PATTERNS[0]; }
+function currentPattern(){ return allPatterns().find(p => p.id === $("#selPattern").value) || PATTERNS.find(p => p.id === DEFAULT_ID); }
 
 // Las notas se generan compás a compás (genBar), para poder repetir sin fin.
 // bars = compases por vuelta; en modo bucle la vuelta se repite hasta que pares.
@@ -486,7 +573,17 @@ function refreshPreview(){
   preview = makeSession(pat, Number($("#rngTempo").value), lapBars(pat, Number($("#selBars").value)), 0);
   for (let b = 0; b < preview.bars; b++) genBar(preview, false);
   review = null;
-  $("#patDesc").textContent = pat.desc + ((pat.len || 1) > 1 ? " · " + pat.len + " compases" : "");
+  updateDesc(pat);
+}
+
+// descripción del patrón + duración, tempo sugerido y tu récord
+function updateDesc(pat){
+  const best = store.get("best", {})[pat.id];
+  const len = pat.len || 1;
+  $("#patDesc").textContent = pat.desc
+    + (len > 1 ? " · " + len + " compases" : "")
+    + (pat.bpm ? " · Tempo sugerido para empezar: " + pat.bpm + " BPM" : "")
+    + (best ? " · Tu récord: " + best.acc + " % a " + best.bpm + " BPM" : "");
 }
 
 /* ---------- carril (canvas) ---------- */
@@ -737,6 +834,8 @@ function finishSession(){
   else if (!prev || acc > prev.acc) { best[s.pat.id] = { acc, bpm: s.bpm }; store.set("best", best); bestTxt = prev ? "¡Nuevo récord en este patrón! (antes " + prev.acc + "%)" : "Primer resultado guardado para este patrón."; }
   else bestTxt = "Tu récord en este patrón: " + prev.acc + "% a " + prev.bpm + " BPM.";
   $("#resBest").textContent = bestTxt;
+  populateSelect($("#selPattern").value);   // actualiza las marcas ✓ del desplegable
+  updateDesc(s.pat);
 
   // precisión de cada vuelta completa (solo en bucle)
   const laps = [];
@@ -774,15 +873,21 @@ let edStep = -1, painting = null;
 function populateSelect(selId){
   const sel = $("#selPattern");
   sel.innerHTML = "";
+  const best = store.get("best", {});
   const group = (label, list) => {
     const g = document.createElement("optgroup");
     g.label = label;
-    for (const p of list) { const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; g.appendChild(o); }
+    for (const p of list) {
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.name + (best[p.id] && best[p.id].acc >= 90 ? " ✓" : "");   // ✓ = récord de 90 % o más
+      g.appendChild(o);
+    }
     sel.appendChild(g);
   };
-  group("Patrones de ejemplo", PATTERNS);
+  LEVELS.forEach((label, i) => group(label, PATTERNS.filter(p => p.level === i + 1)));
   if (custom.length) group("Mis patrones", custom);
-  sel.value = allPatterns().some(p => p.id === selId) ? selId : PATTERNS[0].id;
+  sel.value = allPatterns().some(p => p.id === selId) ? selId : DEFAULT_ID;
 }
 
 const edMsg = t => { $("#edMsg").textContent = t; };
@@ -947,7 +1052,7 @@ function deleteEdited(){
   custom = custom.filter(x => x.id !== p.id);
   saveCustom();
   const sel = $("#selPattern"), wasSel = sel.value === p.id;
-  populateSelect(wasSel ? PATTERNS[0].id : sel.value);
+  populateSelect(wasSel ? DEFAULT_ID : sel.value);
   if (wasSel) sel.dispatchEvent(new Event("change"));
   edit.id = null;
   paintEditor();
